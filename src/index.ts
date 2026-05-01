@@ -1,3 +1,1 @@
-export function foo(a: number, b: number): number {
-  return a + b;
-}
+export * as nfa from "./nfa.js";
