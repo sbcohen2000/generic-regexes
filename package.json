@@ -1,0 +1,19 @@
+{
+    "name": "generic-regexes",
+    "version": "0.1.0",
+    "description": "A regular expression parser which is generic over the alphabet.",
+    "license": "MIT",
+    "author": "Sam Cohen",
+    "type": "module",
+    "main": "dist/index.js",
+    "types": "dist/index.d.ts",
+    "scripts": {
+        "build": "esbuild src/index.ts --format=esm --bundle --outfile=dist/index.js && tsc --project tsconfig.build.json",
+        "typecheck": "tsc --project tsconfig.build.json --noEmit",
+        "test": "mocha"
+    },
+    "devDependencies": {
+        "esbuild": "^0.28.0",
+        "typescript": "^6.0.3"
+    }
+}
