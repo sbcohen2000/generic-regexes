@@ -4,5 +4,6 @@
         "rootDir": "./src",
         "outDir": "./dist",
         "emitDeclarationOnly": true
-    }
+    },
+    "exclude": [ "test/**/*" ]
 }

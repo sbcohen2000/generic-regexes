@@ -10,8 +10,9 @@
         "skipLibCheck": true,
         "forceConsistentCasingInFileNames": true,
         "esModuleInterop": true,
-        "isolatedModules": true
+        "isolatedModules": true,
+        "types": [ "mocha" ]
     },
-    "include": [ "src/**/*" ],
+    "include": [ "src/**/*", "test/**/*" ],
     "exclude": [ "node_modules" ]
 }
