@@ -197,9 +197,9 @@ describe("evaluateEventChains", () => {
     // The NFA:
     //
     //           e₀
-    //   ,- ϵ -> 1 - ϵ ---v        e₂       e₃
+    //   ,- ϵ -> 1 - ϵ --.         e₂       e₃
     //  0                 3 - x -> 4 - ϵ -> 5
-    //   `- ϵ -> 2 - ϵ ---^
+    //   `- ϵ -> 2 - ϵ --'
     //           e₁
     //
     // Note that there is here a nondeterministic choice in the effect

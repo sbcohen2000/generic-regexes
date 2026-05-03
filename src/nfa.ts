@@ -81,27 +81,52 @@ type EventChain<S, E> = Event<S, E> & {
  * Find the epsilon closure of the given `state`. That's the set of
  * states which are reachable from `state` by following only epsilon
  * transitions.
+ *
+ * For each reachable state, the function returns the set of effects
+ * encountered to reach the state. Note that if there are two paths to
+ * a state using epsilon transitions, and the paths contain different
+ * effects, it is undefined which set of effects will be returned.
+ *
+ * For example, consider the following NFA:
+ *
+ * ```
+ *           e₀
+ *   ,- ϵ -> 1 - ϵ --.         e₂       e₃
+ *  0                 3 - x -> 4 - ϵ -> 5
+ *   `- ϵ -> 2 - ϵ --'
+ *           e₁
+ * ```
+ *
+ * The epsilon closure of state 0 contains states 0, 1, 2, and 3. But,
+ * the effects returned for state 3 may be _either_ e₀ _or_ e₁, and it
+ * is not determined which one will be returned (but one of e₀ or e₁
+ * will certainly be returned).
  */
-function epsilonClosure<S, E>(state: number, nfa: NFA<S, E>): number[] {
+function epsilonClosure<S, E>(state: number, nfa: NFA<S, E>): [ number, E[] ][] {
   // Keep track of the states we've visited as to not get ourselves
   // into an infinite loop.
-  let visited: Set<number> = new Set();
-  let q: number[] = [state];
+  const visited: Set<number> = new Set();
+  const q:   [ number, E[] ][] = [[state, effectsOfState(state, nfa)]];
+  const out: [ number, E[] ][] = [];
   let nVisited: number;
 
   do {
     nVisited = visited.size;
-    const st = q.pop();
+    const top = q.pop();
 
     // If there's no more states in our queue, we must be done.
-    if(st === undefined) {
+    if(top === undefined) {
       break;
     }
+
+    const [st, eff] = top;
 
     // If we've already visited this state, continue so that we don't
     // add its transitions again.
     if(visited.has(st)) {
       continue;
+    } else {
+      out.push(top);
     }
 
     visited.add(st);
@@ -114,11 +139,13 @@ function epsilonClosure<S, E>(state: number, nfa: NFA<S, E>): number[] {
     }
 
     for(const [sym, nextState] of outOfSt) {
-      if(sym === "epsilon") q.push(nextState);
+      if(sym === "epsilon") {
+        q.push([ nextState, effectsOfState(nextState, nfa).concat(eff) ]);
+      }
     }
   } while(visited.size !== nVisited);
 
-  return [...visited.values()];
+  return out;
 }
 
 /**
@@ -131,9 +158,10 @@ export function evaluateEventChains<S, E>(
   nfa: NFA<S, E>,
   methods: Eq<S> = { ...defaultEq }
 ): EventChain<S, E >[] {
+  const closure = epsilonClosure(nfa.start, nfa);
+
   let eventChains: EventChain<S, E>[] =
-    epsilonClosure(nfa.start, nfa).map(toState => {
-      const effects = effectsOfState(toState, nfa);
+    closure.map(([ toState, effects ]) => {
       return {
         symbol: null,
         toState,
@@ -160,13 +188,9 @@ export function evaluateEventChains<S, E>(
 
           const closure = epsilonClosure(toState, nfa);
 
-          // Collect up all of the effects of the closure. Note that
-          // this includes effects due to `st`.
-          const effects = closure.flatMap(st => effectsOfState(st, nfa));
-
-          return closure.map(st => ({
+          return closure.map(([toState, effects]) => ({
             symbol: curSym,
-            toState: st,
+            toState,
             prev: chain,
             effects
           }));
@@ -199,20 +223,37 @@ export function flattenEventChain<S, E>(eventChain: EventChain<S, E>): Event<S, 
   return out;
 }
 
+function stateLabel<S, E>(st: number, nfa: NFA<S, E>, effectMethods: Show<E> = { ...defaultShow }): string {
+  let label = st.toString();
+  const effects = effectsOfState(st, nfa).map(effect => effectMethods.show(effect));
+  if(effects.length > 0) {
+    label += ` (${effects.join(", ")})`;
+  }
+  return label;
+}
+
 /**
  * Produce a Graphviz DOT representation of an NFA.
  */
-export function toDOT<S, E>(nfa: NFA<S, E>, methods: Show<S> = { ...defaultShow }): string  {
+export function toDOT<S, E>(
+  nfa: NFA<S, E>,
+  stateMethods: Show<S> = { ...defaultShow },
+  effectMethods: Show<E> = { ...defaultShow }
+): string  {
   return `strict digraph {
   start [shape=point];
-  ${[...Array.from({ length: nfa.maxState + 1 }).map((_, state) =>
-    `${state} [shape=${nfa.accepting.has(state) ? "underline" : "none"}]`)
+  ${[...Array.from({ length: nfa.maxState + 1 }).map((_, state) => {
+    const shape = nfa.accepting.has(state) ? "underline" : "none";
+    const label = JSON.stringify(stateLabel(state, nfa, effectMethods));
+    return `${state} [shape=${shape}, label=${label}]`
+  })
   ].join("\n")}
   start -> ${nfa.start};
   ${[...nfa.transitions.entries().map(([begin, transitions]): string =>
-    transitions.map(([symbol, end]): string =>
-      `${begin} -> ${end} [label=${symbol === "epsilon" ? "ϵ" : methods.show(symbol)}];`
-    ).join("\n")
+    transitions.map(([symbol, end]): string => {
+      const label = JSON.stringify(symbol === "epsilon" ? "ϵ" : stateMethods.show(symbol));
+      return `${begin} -> ${end} [label=${label}];`
+    }).join("\n")
   )].join("\n")}
 }
 `;

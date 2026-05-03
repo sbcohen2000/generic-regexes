@@ -9,9 +9,23 @@ import * as nfa from "./nfa.js";
 import * as re from "./regex.js";
 
 /**
+ * Given a map which maps keys to lists of values, push `v` to the map
+ * at `k`, creating a singleton list if `k` isn't yet present in
+ * `map`, and pushing `v` to the values at `k` otherwise.
+ */
+function pushToValueInMap<K, V>(k: K, v: V, map: Map<K, V[]>) {
+    let vs = map.get(k);
+    if(vs === undefined) {
+      vs = [];
+      map.set(k, vs);
+    }
+    vs.push(v);
+}
+
+/**
  * Produce the description of an NFA from a regular expression term.
  */
-export function thompson<S, E>(regex: re.RegExpTm<S>): nfa.NFA<S, E> {
+export function thompson<S>(regex: re.RegExpTm<S>): nfa.NFA<S, re.Effect> {
   let nextState: number = 0;
 
   /** Produce a fresh state ID */
@@ -21,13 +35,15 @@ export function thompson<S, E>(regex: re.RegExpTm<S>): nfa.NFA<S, E> {
 
   /** Add a new transition between `initialState`, and `finalState`. */
   const addTransition = (edge: S | "epsilon", initialState: number, finalState: number) => {
-    let tr = transitions.get(initialState);
-    if(tr === undefined) {
-      tr = [];
-      transitions.set(initialState, tr);
-    }
-    tr.push([ edge, finalState ]);
+    pushToValueInMap(initialState, [edge, finalState], transitions);
   };
+
+  const effects: Map<number, re.Effect[]> = new Map();
+
+  /** Add `eff` as an effect on state `st`. */
+  const addEffect = (eff: re.Effect, st: number) => {
+    pushToValueInMap(st, eff, effects);
+  }
 
   const go = (tm: re.RegExpTm<S>, initialState: number, finalState: number) => {
     switch(tm.type) {
@@ -59,6 +75,11 @@ export function thompson<S, E>(regex: re.RegExpTm<S>): nfa.NFA<S, E> {
         addTransition("epsilon", tFinal, tInitial);
         go(tm.t, tInitial, tFinal);
       } break;
+      case "TmGroup": {
+        addEffect({ beginWriting: tm.key }, initialState);
+        addEffect({ endWriting: tm.key }, finalState);
+        go(tm.t, initialState, finalState);
+      } break;
     }
   }
 
@@ -70,6 +91,7 @@ export function thompson<S, E>(regex: re.RegExpTm<S>): nfa.NFA<S, E> {
     maxState: nextState - 1,
     transitions,
     start: initialState,
-    accepting: new Set([finalState])
+    accepting: new Set([finalState]),
+    effects
   }
 }
