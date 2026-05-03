@@ -11,7 +11,7 @@ import * as re from "./regex.js";
 /**
  * Produce the description of an NFA from a regular expression term.
  */
-export function thompson<S>(regex: re.RegExpTm<S>): nfa.NFA<S> {
+export function thompson<S, E>(regex: re.RegExpTm<S>): nfa.NFA<S, E> {
   let nextState: number = 0;
 
   /** Produce a fresh state ID */

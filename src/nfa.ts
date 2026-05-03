@@ -1,6 +1,11 @@
+/**
+ * Defines the representation of an NFA, and functions for simulating
+ * them.
+ */
+
 import { defaultEq, defaultShow, Eq, Show } from "./symbol-iface.js";
 
-export interface NFA<S> {
+export interface NFA<S, E> {
   /**
    * The maximal state in the NFA. The NFA's states are represented by
    * integers, and `maxState` is expected to be the largest one.
@@ -25,9 +30,30 @@ export interface NFA<S> {
    * The accepting states.
    */
   accepting: Set<number>;
+  /**
+   * A mapping from states to effects of type `E`. This is effectively
+   * some extra data that can be associated with each state. It's
+   * called an effect because it is included in the matched event
+   * chain, and events are coalesced when we traverse multiple states
+   * for a single input symbol, in the case of epsilon edges.
+   */
+  effects?: Map<number, E[]>;
 }
 
-type Event<S> = {
+/**
+ * Return the effects for a state in the `nfa`, or an empty list of
+ * the `NFA` doesn't define any effects, or if the state doesn't have
+ * any effects.
+ */
+function effectsOfState<S, E>(st: number, nfa: NFA<S, E>): E[] {
+  if(nfa.effects) {
+    const effects = nfa.effects.get(st);
+    if(effects) return effects;
+  }
+  return [];
+}
+
+export type Event<S, E> = {
   /**
    * The accepted symbol.
    */
@@ -36,22 +62,27 @@ type Event<S> = {
    * The state _entered_ by acceptance of the `symbol`.
    */
   toState: number;
+  /**
+   * The effects of `toState`, plus any effects that were evaluated in
+   * getting to `toState` via epsilon edges.
+   */
+  effects: E[];
 }
 
-type EventChain<S> = Event<S> & {
+type EventChain<S, E> = Event<S, E> & {
   /**
    * The previous link in the chain, or `null` if this is the first
    * link.
    */
-  prev: EventChain<S> | null;
-}
+  prev: EventChain<S, E> | null;
+};
 
 /**
  * Find the epsilon closure of the given `state`. That's the set of
  * states which are reachable from `state` by following only epsilon
  * transitions.
  */
-function epsilonClosure<S>(state: number, nfa: NFA<S>): number[] {
+function epsilonClosure<S, E>(state: number, nfa: NFA<S, E>): number[] {
   // Keep track of the states we've visited as to not get ourselves
   // into an infinite loop.
   let visited: Set<number> = new Set();
@@ -95,17 +126,21 @@ function epsilonClosure<S>(state: number, nfa: NFA<S>): number[] {
  * represent the transitions that occured which led to an accepting
  * state.
  */
-export function evaluateEventChains<S>(
+export function evaluateEventChains<S, E>(
   string: Iterable<S>,
-  nfa: NFA<S>,
+  nfa: NFA<S, E>,
   methods: Eq<S> = { ...defaultEq }
-): EventChain<S>[] {
-  let eventChains: EventChain<S>[] =
-    epsilonClosure(nfa.start, nfa).map(toState => ({
-      symbol: null,
-      toState,
-      prev: null
-    }));
+): EventChain<S, E >[] {
+  let eventChains: EventChain<S, E>[] =
+    epsilonClosure(nfa.start, nfa).map(toState => {
+      const effects = effectsOfState(toState, nfa);
+      return {
+        symbol: null,
+        toState,
+        prev: null,
+        effects
+      }
+    });
 
   for(const curSym of string) {
     // For each active state...
@@ -124,10 +159,16 @@ export function evaluateEventChains<S>(
           // current chain all of the possible transitions.
 
           const closure = epsilonClosure(toState, nfa);
+
+          // Collect up all of the effects of the closure. Note that
+          // this includes effects due to `st`.
+          const effects = closure.flatMap(st => effectsOfState(st, nfa));
+
           return closure.map(st => ({
             symbol: curSym,
             toState: st,
-            prev: chain
+            prev: chain,
+            effects
           }));
         } else {
           return [];
@@ -143,13 +184,14 @@ export function evaluateEventChains<S>(
 /**
  * Flatten an event chain into a sequence of `Event`s.
  */
-export function flattenEventChain<S>(eventChain: EventChain<S>): Event<S>[] {
-  let cur: EventChain<S> | null = eventChain;
-  let out: Event<S>[] = [];
+export function flattenEventChain<S, E>(eventChain: EventChain<S, E>): Event<S, E>[] {
+  let cur: EventChain<S, E> | null = eventChain;
+  let out: Event<S, E>[] = [];
   while(cur !== null) {
     out.push({
       symbol: cur.symbol,
-      toState: cur.toState
+      toState: cur.toState,
+      effects: cur.effects
     });
     cur = cur.prev;
   }
@@ -160,7 +202,7 @@ export function flattenEventChain<S>(eventChain: EventChain<S>): Event<S>[] {
 /**
  * Produce a Graphviz DOT representation of an NFA.
  */
-export function toDOT<S>(nfa: NFA<S>, methods: Show<S> = { ...defaultShow }): string  {
+export function toDOT<S, E>(nfa: NFA<S, E>, methods: Show<S> = { ...defaultShow }): string  {
   return `strict digraph {
   start [shape=point];
   ${[...Array.from({ length: nfa.maxState + 1 }).map((_, state) =>
