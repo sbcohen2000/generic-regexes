@@ -26,30 +26,30 @@ describe("evalNFAToMatch", () => {
     // ^^^^^^ ^^^^^^
     // prefix suffix
 
-    const n = thompson(
-      re.seq(
-        re.group(
-          "prefix",
-          re.kleene(
-            re.or(
-              re.sym("0"),
-              re.sym("1")
-            )
+    const r = re.seq(
+      re.group(
+        "prefix",
+        re.kleene(
+          re.or(
+            re.sym("0"),
+            re.sym("1")
+          )
+        ),
+      ),
+      re.sym("1"),
+      re.group(
+        "suffix",
+        re.times(
+          3,
+          re.or(
+            re.sym("0"),
+            re.sym("1")
           ),
         ),
-        re.sym("1"),
-        re.group(
-          "suffix",
-          re.times(
-            3,
-            re.or(
-              re.sym("0"),
-              re.sym("1")
-            ),
-          ),
-        )
       )
     );
+
+    const n = thompson(r);
 
     it("Matches 1000", () => {
       const matchOrNull = evalNFAToMatch("1000", n);

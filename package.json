@@ -10,6 +10,7 @@
     "scripts": {
         "build": "esbuild src/index.ts --format=esm --bundle --outfile=dist/index.js && tsc --project tsconfig.build.json",
         "typecheck": "tsc --project tsconfig.build.json --noEmit",
+        "typecheck-all": "tsc --project tsconfig.json --noEmit",
         "test": "mocha"
     },
     "devDependencies": {

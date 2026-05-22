@@ -1,6 +1,7 @@
 import * as nfa from "./nfa.js";
 import * as re from "./regex.js";
 import { defaultEq, Eq } from "./symbol-iface.js";
+import { thompson } from "./thompson.js";
 
 type Match<S> = Record<string, S[][]>;
 
@@ -82,4 +83,18 @@ export function evalNFAToMatch<S>(
   }
 
   return match;
+}
+
+export class Matcher<S, O> {
+  n: nfa.NFA<S, re.Effect>;
+  methods: Eq<S>;
+
+  constructor(re: re.RegExpTm<S, any, O>, methods: Eq<S> = { ...defaultEq }) {
+    this.n = thompson(re);
+    this.methods = methods;
+  }
+
+  match(s: Iterable<S>): O {
+    return evalNFAToMatch(s, this.n, this.methods) as O;
+  }
 }

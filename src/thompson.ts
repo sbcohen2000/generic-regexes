@@ -25,7 +25,7 @@ function pushToValueInMap<K, V>(k: K, v: V, map: Map<K, V[]>) {
 /**
  * Produce the description of an NFA from a regular expression term.
  */
-export function thompson<S>(regex: re.RegExpTm<S>): nfa.NFA<S, re.Effect> {
+export function thompson<S, V, O>(regex: re.RegExpTm<S, V, O>): nfa.NFA<S, re.Effect> {
   let nextState: number = 0;
 
   /** Produce a fresh state ID */
@@ -45,7 +45,7 @@ export function thompson<S>(regex: re.RegExpTm<S>): nfa.NFA<S, re.Effect> {
     pushToValueInMap(st, eff, effects);
   }
 
-  const go = (tm: re.RegExpTm<S>, initialState: number, finalState: number) => {
+  const go = (tm: re.RegExpTm<S, V, O>, initialState: number, finalState: number) => {
     switch(tm.type) {
       case "TmEpsilon": addTransition("epsilon", initialState, finalState); break;
       case "TmSym":     addTransition(tm.sym,    initialState, finalState); break;
